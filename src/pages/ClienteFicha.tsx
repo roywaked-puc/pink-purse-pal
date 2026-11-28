@@ -76,6 +76,9 @@ export default function ClienteFicha() {
   const permutaCorteEm = fichaSettings?.permuta_corte_em;
   const { data: extratoPermuta = [] } = useExtratoPermuta(permutaCorteEm ? id : undefined);
   const quitacao = useMemo(() => calcularQuitacao(extratoPermuta.map(linhaDoExtrato)), [extratoPermuta]);
+  const saldoInicialEmAberto = extratoPermuta.find((l) => l.tipo === 'saldo_inicial' && (quitacao.resultados.get(l.permuta_lancamento_id ?? '')?.valorEmAberto ?? 0) > 0);
+  const saldoInicialAberto = extratoPermuta.filter((l) => l.tipo === 'saldo_inicial' && l.valor > 0)
+    .reduce((s, l) => s + (quitacao.resultados.get(l.permuta_lancamento_id ?? '')?.valorEmAberto ?? 0), 0);
   const [filtroPermuta, setFiltroPermuta] = useState<'todos' | 'em_aberto' | 'quitados'>('todos');
   const [fuiAtendidaValor, setFuiAtendidaValor] = useState<number | null>(null);
   const situacaoPermuta = (a: Appointment) => situacaoPermutaAtendimento(a, permutaCorteEm, quitacao.resultados);
@@ -246,8 +249,6 @@ export default function ClienteFicha() {
             <h2 className="font-semibold mb-3">Histórico de atendimentos</h2>
             {permutaCorteEm && (client.pagaPermuta || extratoPermuta.length > 0) && (() => {
               const abertos = clientAppointments.filter((a) => ['em_aberto', 'parcial'].includes(situacaoPermuta(a)?.estado ?? '')).length;
-              const saldoInicialAberto = extratoPermuta.filter((l) => l.tipo === 'saldo_inicial' && l.valor > 0)
-                .reduce((s, l) => s + (quitacao.resultados.get(l.permuta_lancamento_id ?? '')?.valorEmAberto ?? 0), 0);
               return (<>
                 <div className="flex flex-wrap gap-2 mb-3" role="group" aria-label="Filtrar histórico">
                   {([['todos', 'Todos'], ['em_aberto', `Em aberto (${abertos})`], ['quitados', 'Quitados']] as const).map(([v, r]) => (
@@ -388,6 +389,7 @@ export default function ClienteFicha() {
         )}
         clientId={client.id}
         permuta={selectedAppointment ? situacaoPermuta(selectedAppointment) : null}
+        saldoAnteriorData={saldoInicialEmAberto?.date}
         onRegistrarFuiAtendida={(valor) => setFuiAtendidaValor(valor)}
       />
       {fuiAtendidaValor != null && (

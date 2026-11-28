@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularQuitacao, simularQuitacao, type LinhaQuitacao } from './permutaQuitacao';
+import { calcularQuitacao, simularQuitacao, textoMudancaQuitacao, type LinhaQuitacao } from './permutaQuitacao';
+import { dinheiroPermuta } from './permutaExtrato';
 
 const at = (id: string, data: string, valor: number): LinhaQuitacao => ({ id, origem: 'atendimento', tipo: 'atendimento', data: `${data}T12:00:00Z`, valor });
 const lc = (id: string, tipo: string, data: string, valor: number, createdAt?: string): LinhaQuitacao => ({ id, origem: 'lancamento', tipo, data: `${data}T12:00:00Z`, valor, createdAt });
@@ -22,6 +23,8 @@ test('b) simulação de fui_atendida R$150', () => {
   assert.equal(m2.linha.id, 'a2'); assert.equal(m2.depois.estado, 'quitada'); assert.equal(m2.aplicado, 80); assert.equal(m2.depois.quitadaEm, '2026-12-05T12:00:00Z');
   assert.equal(m3.linha.id, 'a3'); assert.equal(m3.depois.estado, 'parcial'); assert.equal(m3.aplicado, 70);
   assert.equal(saldo, 45);
+  assert.equal(textoMudancaQuitacao(m2), `fecha ${dinheiroPermuta(80)}`);
+  assert.equal(textoMudancaQuitacao(m3), `abate ${dinheiroPermuta(70)} · restam ${dinheiroPermuta(45)}`);
 });
 test('c) saldo inicial é quitado primeiro', () => {
   const { resultados: r } = calcularQuitacao([lc('s', 'saldo_inicial', '2026-09-01', 2115), at('a', '2026-12-01', 115), lc('f', 'fui_atendida', '2026-12-02', -150)]);

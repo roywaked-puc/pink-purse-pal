@@ -13,6 +13,7 @@ import { useUserSettings } from '@/hooks/useUserSettings';
 import { useApp } from '@/contexts/AppContext';
 import { cn } from '@/lib/utils';
 import { situacaoPagamento, saldoAReceberEmDinheiro } from '@/lib/permuta';
+import { avisoFilaSaldoAnterior } from '@/lib/permutaExtrato';
 import type { Appointment, Transaction } from '@/types';
 const formatCurrency = (value: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 const paymentStatusLabels: Record<string, string> = { pago: 'Pago', nao_pago: 'Não pago', sinal: 'Sinal' };
@@ -22,6 +23,7 @@ export function AppointmentDetailSheet({
   transactions,
   clientId,
   permuta,
+  saldoAnteriorData,
   onRegistrarFuiAtendida,
 }: {
   appointment: Appointment | null;
@@ -30,6 +32,8 @@ export function AppointmentDetailSheet({
   clientId: string;
   /** Estado de quitação da permuta (só depois do corte). */
   permuta?: SituacaoPermutaAtendimento | null;
+  /** Data do corte quando o saldo anterior ainda tem valor em aberto. */
+  saldoAnteriorData?: string | null;
   /** Quando passado, mostra "Registrar Fui atendida" para atendimentos em aberto/parciais. */
   onRegistrarFuiAtendida?: (valor: number) => void;
 }) {
@@ -82,6 +86,7 @@ export function AppointmentDetailSheet({
           }
           accountName={accountName}
           permuta={permuta}
+          saldoAnteriorData={saldoAnteriorData}
           onRegistrarFuiAtendida={onRegistrarFuiAtendida}
           onOpenPhoto={(i) => {
             setLightboxIndex(i);
@@ -113,10 +118,12 @@ function AppointmentDetailContent({
   serviceDescription,
   accountName,
   permuta,
+  saldoAnteriorData,
   onRegistrarFuiAtendida,
   onOpenPhoto,
 }: {
   permuta?: SituacaoPermutaAtendimento | null;
+  saldoAnteriorData?: string | null;
   onRegistrarFuiAtendida?: (valor: number) => void;
   appointment: Appointment;
   paymentStatus: string;
@@ -228,6 +235,7 @@ function AppointmentDetailContent({
                 ))}
               </div>
             )}
+            {saldoAnteriorData && <p className="text-sm text-muted-foreground">{avisoFilaSaldoAnterior(saldoAnteriorData)}</p>}
             {onRegistrarFuiAtendida && (permuta.estado === 'em_aberto' || permuta.estado === 'parcial') && (
               <Button className="min-h-11 w-full" onClick={() => onRegistrarFuiAtendida(permuta.aberto)}>Registrar Fui atendida</Button>
             )}

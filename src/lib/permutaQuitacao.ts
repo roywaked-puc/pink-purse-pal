@@ -1,5 +1,5 @@
 import type { Appointment } from '@/types';
-import type { LinhaPermuta } from './permutaExtrato';
+import { dinheiroPermuta, type LinhaPermuta } from './permutaExtrato';
 
 /** Quitação da conta corrente de permuta: derivada, nunca gravada. Positivo = a cliente deve à profissional. */
 export type EstadoQuitacao = 'em_aberto' | 'parcial' | 'quitada' | 'paga_em_dinheiro';
@@ -57,6 +57,11 @@ export function calcularQuitacao(linhas: LinhaQuitacao[]) {
 }
 
 export interface MudancaQuitacao { linha: LinhaQuitacao; antes: ResultadoQuitacao; depois: ResultadoQuitacao; aplicado: number }
+export function textoMudancaQuitacao(mudanca: Pick<MudancaQuitacao, 'aplicado' | 'depois'>) {
+  return mudanca.depois.estado === 'quitada'
+    ? `fecha ${dinheiroPermuta(mudanca.aplicado)}`
+    : `abate ${dinheiroPermuta(mudanca.aplicado)} · restam ${dinheiroPermuta(mudanca.depois.valorEmAberto)}`;
+}
 /** Simula um lançamento novo (ou substitui um existente) e devolve só as linhas que mudaram. */
 export function simularQuitacao(linhas: LinhaQuitacao[], novoLancamento: LinhaQuitacao, idSubstituido?: string | null) {
   const antes = calcularQuitacao(linhas).resultados;

@@ -62,3 +62,7 @@
 - [x] Testar limites, autenticação, respostas reais e fechamento em celular/desktop; documentar arquitetura. Seis testes locais, rejeição real de 11 mensagens/1.001 caracteres, JWT inválido 401, recusas de dados/saúde e avisos simulados 429/402 com pergunta preservada.
 - [x] Renomear app para Belafy (nome central em src/lib/constantes.ts; URLs/infra preservadas).
 - [x] Backup: fichas de anamnese como PDF de verdade (jsPDF), visual próximo à impressão
+
+# Texto da quitação e investigação do saldo anterior
+- [x] Parte A: textos de linhas parciais/quitadas, saldo anterior e aviso da fila ajustados; 168 testes, typecheck e lint aprovados.
+- [x] Parte B: formação dos saldos iniciais investigada somente com SELECTs; Paty fecha em R$ 2.115, seis saldos fecham via FIFO e Tatiane tem diferença negativa de R$ 145; nenhum dado alterado.

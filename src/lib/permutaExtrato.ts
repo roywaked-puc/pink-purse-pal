@@ -11,6 +11,9 @@ export interface LinhaPermuta {
   permuta_lancamento_id: string | null;
 }
 export const dinheiroPermuta = (valor: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
+const dataSaldoAnterior = (date: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }).format(new Date(date));
+export const rotuloSaldoAnterior = (date: string) => `Saldo anterior (até ${dataSaldoAnterior(date)})`;
+export const avisoFilaSaldoAnterior = (date: string) => `Atendimentos a partir de ${dataSaldoAnterior(date)} entram na fila depois do saldo anterior.`;
 export function ordenarExtrato(linhas: LinhaPermuta[]) {
   return [...linhas].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || (a.permuta_lancamento_id ?? a.appointment_id ?? '').localeCompare(b.permuta_lancamento_id ?? b.appointment_id ?? ''));
 }
@@ -36,7 +39,7 @@ export function extratoPeriodo(linhas: LinhaPermuta[], periodo: PeriodoPermuta, 
 export function descricaoLinhaPermuta(l: LinhaPermuta) {
   if (l.tipo === 'acerto_recebido') return 'Você pagou em dinheiro';
   if (l.tipo === 'acerto_pago') return 'Eu paguei em dinheiro';
-  if (l.tipo === 'saldo_inicial') return `Saldo de ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }).format(new Date(l.date))}`;
+  if (l.tipo === 'saldo_inicial') return rotuloSaldoAnterior(l.date);
   return `${l.descricao || (l.tipo === 'ajuste' ? 'Ajuste' : 'Atendimento')}${l.tipo === 'atendimento' ? ' (você)' : l.tipo === 'fui_atendida' ? ' (eu)' : ''}`;
 }
 export function montarMensagemPermuta(nome: string, linhas: LinhaPermuta[], periodo: PeriodoPermuta = 'ultimo_acerto', agora = new Date()) {

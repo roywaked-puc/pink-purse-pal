@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extratoPeriodo, montarMensagemPermuta, podeEditarPermuta, contasAcertoPermuta, categoriasAcertoPermuta, type LinhaPermuta } from './permutaExtrato';
+import { extratoPeriodo, montarMensagemPermuta, podeEditarPermuta, contasAcertoPermuta, categoriasAcertoPermuta, rotuloSaldoAnterior, avisoFilaSaldoAnterior, descricaoLinhaPermuta, dinheiroPermuta, type LinhaPermuta } from './permutaExtrato';
 import type { Account, Category } from '@/types';
 const l = (valor: number, date: string, tipo = 'atendimento'): LinhaPermuta => ({ client_id: 'c', date, origem: tipo === 'atendimento' ? 'agendamento' : 'lancamento', tipo, descricao: 'Serviço simulado', valor, appointment_id: null, permuta_lancamento_id: date });
 test('saldo positivo: eu tenho serviços com você', () => assert.ok(montarMensagemPermuta('Ana Teste', [l(200,'2026-11-01T12:00:00Z')], 'tudo').includes('Saldo atual: eu tenho R$ 200,00 em serviços com você 😊')));
@@ -11,7 +11,12 @@ test('tudo inclui todas as linhas sem saldo anterior', () => { const p = extrato
 test('últimos 90 dias carrega saldo anterior 80', () => { const p = extratoPeriodo(base,'90_dias',new Date('2026-11-17T12:00:00Z')); assert.equal(p.linhas.length,2); assert.equal(p.saldoAnterior,80); assert.equal(p.saldo,150); });
 test('desde último acerto preserva saldo restante 50', () => { const p=extratoPeriodo(base,'ultimo_acerto'); assert.equal(p.linhas.length,1); assert.equal(p.saldoAnterior,50); assert.equal(p.saldo,150); });
 test('último saldo zero reinicia período', () => { const p=extratoPeriodo([l(80,'2026-10-01T12:00:00Z'),l(-80,'2026-10-02T12:00:00Z','fui_atendida'),l(25,'2026-11-01T12:00:00Z')],'ultimo_acerto'); assert.equal(p.linhas.length,1); assert.equal(p.saldoAnterior,0); });
-test('saldo anterior negativo aparece assinado', () => assert.ok(montarMensagemPermuta('Ana',[l(-80,'2026-01-01T12:00:00Z','ajuste')],'90_dias',new Date('2026-11-17T12:00:00Z')).includes('Saldo anterior: − R$ 80,00')));
+test('saldo anterior negativo aparece assinado', () => assert.ok(montarMensagemPermuta('Ana',[l(-80,'2026-01-01T12:00:00Z','ajuste')],'90_dias',new Date('2026-11-17T12:00:00Z')).includes(`Saldo anterior: − ${dinheiroPermuta(80)}`)));
+test('saldo inicial usa a data do corte no rótulo', () => {
+  assert.equal(rotuloSaldoAnterior('2026-11-17T01:06:02Z'), 'Saldo anterior (até 16/11)');
+  assert.equal(descricaoLinhaPermuta(l(2115,'2026-11-17T01:06:02Z','saldo_inicial')), 'Saldo anterior (até 16/11)');
+});
+test('aviso da fila usa a mesma data do corte', () => assert.equal(avisoFilaSaldoAnterior('2026-11-17T01:06:02Z'), 'Atendimentos a partir de 16/11 entram na fila depois do saldo anterior.'));
 test('90 dias sem movimento mantém saldo total no anterior', () => { const p=extratoPeriodo([l(80,'2026-01-01T12:00:00Z')],'90_dias',new Date('2026-11-17T12:00:00Z')); assert.equal(p.linhas.length,0); assert.equal(p.saldoAnterior,80); assert.equal(p.saldo,80); });
 test('limite exato de 90 dias incluso', () => assert.equal(extratoPeriodo([l(10,'2026-08-19T12:00:00Z')],'90_dias',new Date('2026-11-17T12:00:00Z')).linhas.length,1));
 test('datas usam São Paulo e direção do pagamento', () => { const m=montarMensagemPermuta('Ana',[l(-30,'2026-11-02T01:00:00Z','acerto_recebido'),l(20,'2026-11-03T12:00:00Z','acerto_pago')],'tudo'); assert.ok(m.includes('01/11 – Você pagou em dinheiro')); assert.ok(m.includes('Eu paguei em dinheiro')); });
