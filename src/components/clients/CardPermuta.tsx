@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowLeftRight, Calendar, MoreHorizontal, Pencil, Trash2, MessageCircle, Wallet, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -7,6 +7,7 @@ import { useExtratoPermuta, useMutacoesPermuta } from '@/hooks/usePermuta';
 import { useUserSettings } from '@/hooks/useUserSettings';
 import { useApp } from '@/contexts/AppContext';
 import { ordenarExtrato, dinheiroPermuta, podeEditarPermuta, type LinhaPermuta } from '@/lib/permutaExtrato';
+import { calcularQuitacao, linhaDoExtrato } from '@/lib/permutaQuitacao';
 import { PermutaFormSheet } from './PermutaFormSheet';
 import { PermutaWhatsappSheet } from './PermutaWhatsappSheet';
 import { ConfirmarPermutaDialog } from './ConfirmarPermutaDialog';
@@ -20,6 +21,7 @@ export function CardPermuta({ cliente, onAppointment, sempre = false }: { client
   const [form, setForm] = useState<{ tipo: 'fui_atendida' | 'ajuste' | 'acerto'; linha?: LinhaPermuta } | null>(null);
   const [whatsapp, setWhatsapp] = useState(false);
   const [remover, setRemover] = useState<LinhaPermuta | null>(null);
+  const quitacao = useMemo(() => calcularQuitacao(linhas.map(linhaDoExtrato)).resultados, [linhas]);
   if (!settings?.permuta_corte_em || (!sempre && !cliente.pagaPermuta && !linhas.length && !error && !isLoading)) return null;
   let saldo = 0;
   const correntes = ordenarExtrato(linhas).map(l => { saldo = Math.round((saldo + l.valor) * 100) / 100; return { ...l, saldo }; }).reverse();
@@ -27,8 +29,7 @@ export function CardPermuta({ cliente, onAppointment, sempre = false }: { client
   return <section className="space-y-4 rounded-lg border border-border bg-card p-4 shadow-soft" aria-label={`Permuta de ${cliente.name}`}>
     <div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-semibold"><ArrowLeftRight className="h-5 w-5 text-primary" />Permuta</h2><DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-11 w-11" aria-label="Mais ações de permuta"><MoreHorizontal className="h-5 w-5" /></Button></DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem onSelect={() => setForm({ tipo: 'ajuste' })}>Ajuste</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div>
     {isLoading ? <p>Carregando extrato…</p> : error ? <div><p className="text-sm text-destructive">Não foi possível carregar o extrato.</p><Button variant="outline" onClick={() => refetch()}>Tentar novamente</Button></div> : <>
-      <p className={`text-2xl font-semibold ${cor}`}>{dinheiroPermuta(Math.abs(saldo))}</p>
-      <p className={`text-sm ${cor}`}>{saldo > 0 ? `${cliente.name} te deve ${dinheiroPermuta(saldo)} em serviços` : saldo < 0 ? `Você deve ${dinheiroPermuta(-saldo)} em serviços para ${cliente.name}` : 'Permuta em dia'}</p>
+      {saldo === 0 ? <div><p className="text-sm text-muted-foreground">Tudo certo com a {cliente.name.trim().split(/\s+/)[0]}</p><p className="text-2xl font-semibold text-muted-foreground">saldo zerado</p></div> : <div><p className={`text-sm ${cor}`}>{saldo > 0 ? `${cliente.name.trim().split(/\s+/)[0]} te deve` : `Você deve à ${cliente.name.trim().split(/\s+/)[0]}`}</p><p className={`text-2xl font-semibold ${cor}`}>{dinheiroPermuta(Math.abs(saldo))}</p><p className={`text-sm ${cor}`}>em serviços</p></div>}
       <div className="flex flex-wrap gap-2"><Button className="min-h-11" onClick={() => setForm({ tipo: 'fui_atendida' })}><Plus className="h-4 w-4" />Fui atendida</Button><Button className="min-h-11" variant="outline" onClick={() => setForm({ tipo: 'acerto' })}><Wallet className="h-4 w-4" />Acertar em dinheiro</Button><Button className="min-h-11" variant="outline" onClick={() => setWhatsapp(true)}><MessageCircle className="h-4 w-4" />Enviar no WhatsApp</Button></div>
       {!linhas.length && <p className="text-sm text-muted-foreground">Nenhum lançamento.</p>}
       <div className="divide-y divide-border">{correntes.map(l => {
@@ -37,6 +38,7 @@ export function CardPermuta({ cliente, onAppointment, sempre = false }: { client
         const Icone = l.tipo === 'atendimento' ? Calendar : l.tipo.startsWith('acerto') ? Wallet : l.tipo === 'fui_atendida' ? ArrowLeftRight : Plus;
         return <div key={l.permuta_lancamento_id ?? l.appointment_id} className="py-3 space-y-1">
           <div className="flex items-start gap-2"><Icone className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" /><div className="min-w-0 flex-1">{a && onAppointment ? <Button variant="link" className="h-auto min-h-11 whitespace-normal p-0 text-left text-foreground" onClick={() => onAppointment(a)}>{l.descricao || 'Atendimento'}</Button> : <p className="break-words text-sm font-medium">{l.descricao || (l.tipo.startsWith('acerto') ? 'Acerto de permuta' : l.tipo === 'saldo_inicial' ? 'Saldo inicial' : 'Lançamento')}</p>}<p className="text-xs text-muted-foreground">{new Date(l.date).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })} · {l.tipo === 'fui_atendida' ? 'Fui atendida' : l.tipo === 'ajuste' ? 'Ajuste' : l.tipo.startsWith('acerto') ? 'Acerto de permuta · somente leitura' : l.tipo === 'saldo_inicial' ? 'Saldo inicial · somente leitura' : 'Atendimento'}</p></div><span className={`shrink-0 text-sm font-semibold ${l.valor > 0 ? 'text-success' : 'text-warning'}`}>{l.valor > 0 ? '+' : '−'} {dinheiroPermuta(Math.abs(l.valor))}</span></div>
+          {l.tipo === 'saldo_inicial' && l.permuta_lancamento_id && (() => { const q = quitacao.get(l.permuta_lancamento_id); if (!q) return null; return <div className="space-y-1 pl-6"><div className="h-1 overflow-hidden rounded-full bg-muted"><div className="h-full bg-success" style={{ width: `${q.valorTotal ? (q.valorQuitado / q.valorTotal) * 100 : 0}%` }} /></div><p className="text-xs text-muted-foreground">{q.estado === 'quitada' && q.quitadaEm ? `Quitado em ${new Date(q.quitadaEm).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })}` : `${dinheiroPermuta(q.valorQuitado)} quitado · ${dinheiroPermuta(q.valorEmAberto)} em aberto`}</p></div>; })()}
           <div className="flex items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Saldo corrente: {dinheiroPermuta(l.saldo)}</p>{editavel && <div className="flex"><Button aria-label="Editar lançamento de permuta" title="Editar" variant="ghost" size="icon" className="h-11 w-11" onClick={() => setForm({ tipo: l.tipo as 'fui_atendida' | 'ajuste', linha: l })}><Pencil className="h-4 w-4" /></Button><Button aria-label="Excluir lançamento de permuta" title="Excluir" variant="ghost" size="icon" className="h-11 w-11" onClick={() => setRemover(l)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div>}</div>
         </div>;
       })}</div>

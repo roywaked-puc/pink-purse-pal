@@ -26,7 +26,11 @@ import {
 import { MainLayout } from '@/components/layout/MainLayout';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { EmptyState } from '@/components/ds/EmptyState';
-import { StatusBadge } from '@/components/ds/StatusBadge';
+import { StatusBadge, SeloAgendaFicha } from '@/components/ds/StatusBadge';
+import { useExtratoPermuta } from '@/hooks/usePermuta';
+import { calcularQuitacao, linhaDoExtrato, situacaoPermutaAtendimento } from '@/lib/permutaQuitacao';
+import { dinheiroPermuta } from '@/lib/permutaExtrato';
+import { PermutaFormSheet } from '@/components/clients/PermutaFormSheet';
 import { AppointmentChips } from '@/components/ds/AppointmentChips';
 import { diasDesdeAtendimentoConcluido, diasDesdeUltimoAtendimento } from '@/lib/diasDesdeUltimoAtendimento';
 import { Button } from '@/components/ui/button';
@@ -70,6 +74,11 @@ export default function ClienteFicha() {
 
   const { data: fichaSettings } = useUserSettings();
   const permutaCorteEm = fichaSettings?.permuta_corte_em;
+  const { data: extratoPermuta = [] } = useExtratoPermuta(permutaCorteEm ? id : undefined);
+  const quitacao = useMemo(() => calcularQuitacao(extratoPermuta.map(linhaDoExtrato)), [extratoPermuta]);
+  const [filtroPermuta, setFiltroPermuta] = useState<'todos' | 'em_aberto' | 'quitados'>('todos');
+  const [fuiAtendidaValor, setFuiAtendidaValor] = useState<number | null>(null);
+  const situacaoPermuta = (a: Appointment) => situacaoPermutaAtendimento(a, permutaCorteEm, quitacao.resultados);
   const temAgendaFutura = selecionarAgendaFutura(clientAppointments).length > 0;
 
   const stats = useMemo(() => {
@@ -235,6 +244,21 @@ export default function ClienteFicha() {
               </Button>
             )}
             <h2 className="font-semibold mb-3">Histórico de atendimentos</h2>
+            {permutaCorteEm && (client.pagaPermuta || extratoPermuta.length > 0) && (() => {
+              const abertos = clientAppointments.filter((a) => ['em_aberto', 'parcial'].includes(situacaoPermuta(a)?.estado ?? '')).length;
+              const saldoInicialAberto = extratoPermuta.filter((l) => l.tipo === 'saldo_inicial' && l.valor > 0)
+                .reduce((s, l) => s + (quitacao.resultados.get(l.permuta_lancamento_id ?? '')?.valorEmAberto ?? 0), 0);
+              return (<>
+                <div className="flex flex-wrap gap-2 mb-3" role="group" aria-label="Filtrar histórico">
+                  {([['todos', 'Todos'], ['em_aberto', `Em aberto (${abertos})`], ['quitados', 'Quitados']] as const).map(([v, r]) => (
+                    <Button key={v} size="sm" variant={filtroPermuta === v ? 'default' : 'outline'} className="min-h-11 rounded-full" aria-pressed={filtroPermuta === v} onClick={() => setFiltroPermuta(v)}>{r}</Button>
+                  ))}
+                </div>
+                {filtroPermuta === 'em_aberto' && saldoInicialAberto > 0 && (
+                  <p className="text-sm text-muted-foreground mb-3">Os {dinheiroPermuta(saldoInicialAberto)} do saldo anterior são quitados primeiro.</p>
+                )}
+              </>);
+            })()}
             {clientAppointments.length === 0 ? (
               <EmptyState
                 icon={Calendar}
@@ -248,7 +272,12 @@ export default function ClienteFicha() {
                     .filter((a) => a.confirmationStatus === 'atendido')
                     .map((a) => a.id);
                   const today = new Date();
-                  return clientAppointments.map((a) => {
+                  return clientAppointments.filter((a) => {
+                    if (filtroPermuta === 'todos') return true;
+                    const e = situacaoPermuta(a)?.estado;
+                    return filtroPermuta === 'em_aberto' ? e === 'em_aberto' || e === 'parcial' : e === 'quitada' || e === 'paga_em_dinheiro';
+                  }).map((a) => {
+                    const sp = situacaoPermuta(a);
                     const service = a.serviceId ? getServiceById(a.serviceId) : undefined;
                     const serviceColor = getCorServico(service);
                     let daysLabel: string | null = null;
@@ -296,24 +325,32 @@ export default function ClienteFicha() {
                           {daysLabel && (
                             <p className="text-[11px] text-muted-foreground mt-0.5">{daysLabel}</p>
                           )}
+                          <SeloAgendaFicha status={a.confirmationStatus} className="mt-1" />
                         </div>
                         <div className="flex items-center gap-2 flex-shrink-0">
-                          {situacaoPagamento(a, permutaCorteEm) === 'permuta' ? (
+                          {sp ? (
                             <span className="flex flex-col items-end gap-1">
-                              <span className="flex items-center gap-1">
-                                <StatusBadge status={a.confirmationStatus} />
-                                <StatusBadge status="permuta" />
-                              </span>
+                              <StatusBadge status={sp.estado} />
+                              {sp.estado !== 'paga_em_dinheiro' && (
+                                <span className="text-sm text-muted-foreground whitespace-nowrap">
+                                  {sp.estado === 'quitada' ? (sp.quitadaEm ? `em ${format(new Date(sp.quitadaEm), 'dd/MM')}` : '')
+                                    : sp.estado === 'parcial' ? <><span className="font-semibold">{formatCurrency(sp.aberto)}</span> <span className="text-xs">de {formatCurrency(sp.total)} em aberto</span></>
+                                    : <><span className="font-semibold">{formatCurrency(sp.total)}</span> <span className="text-xs">em permuta</span></>}
+                                </span>
+                              )}
+                            </span>
+                          ) : situacaoPagamento(a, permutaCorteEm) === 'permuta' ? (
+                            <span className="flex flex-col items-end gap-1">
+                              <StatusBadge status="permuta" />
                               <span className="text-sm text-muted-foreground whitespace-nowrap">
                                 <span className="font-semibold">{formatCurrency(a.amount)}</span> <span className="text-xs">em permuta</span>
                               </span>
                             </span>
-                          ) : (<>
-                            <StatusBadge status={a.confirmationStatus} />
+                          ) : (
                             <span className="text-sm font-semibold text-primary">
                               {formatCurrency(a.amount)}
                             </span>
-                          </>)}
+                          )}
                           <ChevronRight className="w-4 h-4 text-muted-foreground" />
                         </div>
                       </button>
@@ -350,7 +387,13 @@ export default function ClienteFicha() {
           (t) => t.appointmentId === selectedAppointment?.id,
         )}
         clientId={client.id}
+        permuta={selectedAppointment ? situacaoPermuta(selectedAppointment) : null}
+        onRegistrarFuiAtendida={(valor) => setFuiAtendidaValor(valor)}
       />
+      {fuiAtendidaValor != null && (
+        <PermutaFormSheet cliente={client} saldo={quitacao.saldo} tipo="fui_atendida" valorInicial={fuiAtendidaValor}
+          onClose={() => setFuiAtendidaValor(null)} onSalvo={() => setSelectedAppointment(null)} />
+      )}
     </MainLayout>
   );
 }

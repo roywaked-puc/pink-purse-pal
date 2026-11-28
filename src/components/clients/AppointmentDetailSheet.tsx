@@ -4,7 +4,9 @@ import { ptBR } from 'date-fns/locale';
 import { Clock, FileText, Wallet, Camera } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { AppointmentChips } from '@/components/ds/AppointmentChips';
-import { StatusBadge } from '@/components/ds/StatusBadge';
+import { StatusBadge, SeloAgendaFicha } from '@/components/ds/StatusBadge';
+import { Button } from '@/components/ui/button';
+import type { SituacaoPermutaAtendimento } from '@/lib/permutaQuitacao';
 import { PhotoLightbox } from './PhotoLightbox';
 import { useClientPhotos, type ClientPhotoWithUrls } from '@/hooks/useClientPhotos';
 import { useUserSettings } from '@/hooks/useUserSettings';
@@ -19,11 +21,17 @@ export function AppointmentDetailSheet({
   onOpenChange,
   transactions,
   clientId,
+  permuta,
+  onRegistrarFuiAtendida,
 }: {
   appointment: Appointment | null;
   onOpenChange: (open: boolean) => void;
   transactions: Transaction[];
   clientId: string;
+  /** Estado de quitação da permuta (só depois do corte). */
+  permuta?: SituacaoPermutaAtendimento | null;
+  /** Quando passado, mostra "Registrar Fui atendida" para atendimentos em aberto/parciais. */
+  onRegistrarFuiAtendida?: (valor: number) => void;
 }) {
   const { data: userSettings } = useUserSettings();
   const { data: photos } = useClientPhotos(clientId);
@@ -73,6 +81,8 @@ export function AppointmentDetailSheet({
             />
           }
           accountName={accountName}
+          permuta={permuta}
+          onRegistrarFuiAtendida={onRegistrarFuiAtendida}
           onOpenPhoto={(i) => {
             setLightboxIndex(i);
             setLightboxOpen(true);
@@ -102,8 +112,12 @@ function AppointmentDetailContent({
   photos,
   serviceDescription,
   accountName,
+  permuta,
+  onRegistrarFuiAtendida,
   onOpenPhoto,
 }: {
+  permuta?: SituacaoPermutaAtendimento | null;
+  onRegistrarFuiAtendida?: (valor: number) => void;
   appointment: Appointment;
   paymentStatus: string;
   remaining: number;
@@ -156,8 +170,8 @@ function AppointmentDetailContent({
             Situação
           </p>
           <div className="flex items-center gap-2 flex-wrap">
-            <StatusBadge status={appointment.confirmationStatus} />
-            {paymentStatus === 'permuta' ? <StatusBadge status="permuta" className="px-2.5 py-1" /> : <span
+            <SeloAgendaFicha status={appointment.confirmationStatus} />
+            {permuta ? <StatusBadge status={permuta.estado} className="px-2.5 py-1" /> : paymentStatus === 'permuta' ? <StatusBadge status="permuta" className="px-2.5 py-1" /> : <span
               className={cn(
                 'text-xs font-medium px-2.5 py-1 rounded-full',
                 paymentStatus === 'pago' && 'status-paid',
@@ -192,6 +206,33 @@ function AppointmentDetailContent({
             </p>
           )}
         </section>
+
+        {permuta && (
+          <section className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Permuta</p>
+            <div className="flex items-center gap-2 flex-wrap">
+              <StatusBadge status={permuta.estado} />
+              <span className="text-sm text-muted-foreground">
+                {permuta.estado === 'parcial' ? `${formatCurrency(permuta.aberto)} de ${formatCurrency(permuta.total)} em aberto`
+                  : permuta.estado === 'quitada' && permuta.quitadaEm ? `em ${format(new Date(permuta.quitadaEm), 'dd/MM')}`
+                  : permuta.estado === 'paga_em_dinheiro' ? '' : `${formatCurrency(permuta.total)} em permuta`}
+              </span>
+            </div>
+            {permuta.quitadoPor.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">Quitado por</p>
+                {permuta.quitadoPor.map((q) => (
+                  <p key={q.id} className="text-sm">
+                    {q.tipo === 'fui_atendida' ? 'Fui atendida' : q.tipo === 'acerto_recebido' ? 'Acerto em dinheiro' : q.tipo === 'ajuste' ? 'Ajuste' : 'Lançamento'} · {format(new Date(q.data), 'dd/MM')} · {formatCurrency(q.valor)}
+                  </p>
+                ))}
+              </div>
+            )}
+            {onRegistrarFuiAtendida && (permuta.estado === 'em_aberto' || permuta.estado === 'parcial') && (
+              <Button className="min-h-11 w-full" onClick={() => onRegistrarFuiAtendida(permuta.aberto)}>Registrar Fui atendida</Button>
+            )}
+          </section>
+        )}
 
         {/* Observações */}
         {appointment.notes && (

@@ -369,6 +369,7 @@ _Exclusão dos totais em dinheiro_
 - **A confirmar:** o Drawer Entrou no mês usa apenas o mês, sem o corte `caixa_inicio_em`,
   diferente do card no mês da ativação; podem divergir. Desligar a automação não desfaz
   globalmente divisões antigas, e ativação pelas boas-vindas não envia explicitamente o início.
+- **Quitação da permuta:** estado de quitação da permuta é derivado (casamento crédito/débito pelos lançamentos mais antigos, por data), não é gravado; selos de agenda e de pagamento separados na ficha. Cálculo em `src/lib/permutaQuitacao.ts`.
 - **Dependências:** transactions, appointments, accounts, categories, account_fee_types,
   user_settings e funções/triggers de caixa; relatórios tratam seus próprios filtros.
 
@@ -408,6 +409,8 @@ _Exclusão dos totais em dinheiro_
   JPEG no navegador; arquivos privados em `client-photos`, leitura por URLs assinadas renováveis.
   Há ação explícita de excluir foto, não arquivamento universal. Acesso na aba Fotos e Mais ações
   da Home; disponibilidade idêntica em todas as visões da Agenda não foi confirmada.
+- **Quitação da permuta:** estado de quitação da permuta é derivado (casamento crédito/débito pelos lançamentos mais antigos, por data), não é gravado; selos de agenda e de pagamento separados na ficha. Cálculo em `src/lib/permutaQuitacao.ts`.
+- **Histórico da ficha:** status da agenda à esquerda (A confirmar, Confirmada, Atendida, Cancelada), financeiro à direita; permutas pós-corte mostram Agendada, Em aberto, Parcial, Quitada ou Paga em dinheiro, com filtros Todos/Em aberto/Quitados e detalhe “Quitado por”.
 - **Dependências:** clients, appointments, transactions, services, client_photos, storage privado,
   anamnese, permuta_extrato/permuta_lancamentos, helpers de dias/WhatsApp e preferências locais;
   envio/cobrança não usa API do WhatsApp.
@@ -682,6 +685,11 @@ _Exclusão dos totais em dinheiro_
   estavam pendentes; o commit “Concluiu integração Stripe” é do mesmo dia).
 
 ### 4.15 Registro das atualizações
+
+**28/11/2026 — quitação da permuta.**
+
+- **Adicionado:** estado de quitação derivado por atendimento em permuta (FIFO por data), filtros no histórico da ficha, saldo em palavras e progresso do saldo inicial no card Permuta, prévia “Isso quita” em Fui atendida/Acerto em dinheiro e seção Permuta no detalhe do atendimento.
+- **Alterado:** selos de agenda e de pagamento separados na ficha e no detalhe.
 
 **23/11/2026 — conferência até o commit `670bb4e`.**
 
