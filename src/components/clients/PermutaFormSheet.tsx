@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
-import { simularQuitacao, linhaDoExtrato, textoMudancaQuitacao } from '@/lib/permutaQuitacao';
+import { simularQuitacao, textoMudancaQuitacao } from '@/lib/permutaQuitacao';
 import { toast } from 'sonner';
 import { FormSheet } from '@/components/ds/FormSheet';
 import { Input } from '@/components/ui/input';
@@ -9,16 +9,17 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ConfirmarPermutaDialog } from './ConfirmarPermutaDialog';
 import { useApp } from '@/contexts/AppContext';
-import { useMutacoesPermuta, useExtratoPermuta } from '@/hooks/usePermuta';
+import { useMutacoesPermuta } from '@/hooks/usePermuta';
+import { useQuitacaoPermuta } from '@/hooks/useQuitacaoPermuta';
 import { dinheiroPermuta, contasAcertoPermuta, categoriasAcertoPermuta, rotuloSaldoAnterior, avisoFilaSaldoAnterior, type LinhaPermuta } from '@/lib/permutaExtrato';
 import type { Client } from '@/types';
 
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-export function PermutaFormSheet({ cliente, saldo = 0, tipo, linha, valorInicial, onClose, onSalvo }: { cliente?: Client; saldo?: number; tipo: 'fui_atendida' | 'ajuste' | 'acerto'; linha?: LinhaPermuta; valorInicial?: number; onClose: () => void; onSalvo?: () => void }) {
+export function PermutaFormSheet({ cliente, saldo = 0, tipo, linha, valorInicial, quebrarSaldoAnterior = false, onClose, onSalvo }: { cliente?: Client; saldo?: number; tipo: 'fui_atendida' | 'ajuste' | 'acerto'; linha?: LinhaPermuta; valorInicial?: number; quebrarSaldoAnterior?: boolean; onClose: () => void; onSalvo?: () => void }) {
   const { clients, accounts, categories } = useApp();
   const { salvar, acerto } = useMutacoesPermuta();
   const [clientId, setClientId] = useState(cliente?.id ?? '');
-  const { data: extrato = [], isFetching } = useExtratoPermuta(cliente ? cliente.id : clientId || undefined);
+  const { extrato, linhasQuitacao, isFetching } = useQuitacaoPermuta(cliente ? cliente.id : clientId || undefined, quebrarSaldoAnterior);
   const [descricao, setDescricao] = useState(linha?.descricao ?? '');
   const [valor, setValor] = useState(valorInicial ? String(valorInicial) : linha ? String(tipo === 'fui_atendida' ? Math.abs(linha.valor) : linha.valor) : tipo === 'acerto' && saldo ? String(Math.abs(saldo)) : '');
   const [data, setData] = useState(linha ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(linha.date)) : hoje());
@@ -35,9 +36,8 @@ export function PermutaFormSheet({ cliente, saldo = 0, tipo, linha, valorInicial
   const dataIso = data ? new Date(`${data}T12:00:00-03:00`).toISOString() : '';
   const simulacao = useMemo(() => {
     if (tipo === 'ajuste' || !clientId || !dataIso || !Number.isFinite(numero) || numero <= 0) return null;
-    const linhasCliente = extrato.filter(l => l.client_id === clientId).map(linhaDoExtrato);
-    return simularQuitacao(linhasCliente, { id: '__novo__', origem: 'lancamento', tipo: tipo === 'acerto' ? (direcao === 'recebido' ? 'acerto_recebido' : 'acerto_pago') : 'fui_atendida', data: dataIso, createdAt: new Date().toISOString(), valor: valorAssinado }, linha?.permuta_lancamento_id);
-  }, [tipo, clientId, dataIso, numero, extrato, direcao, valorAssinado, linha?.permuta_lancamento_id]);
+    return simularQuitacao(linhasQuitacao, { id: '__novo__', origem: 'lancamento', tipo: tipo === 'acerto' ? (direcao === 'recebido' ? 'acerto_recebido' : 'acerto_pago') : 'fui_atendida', data: dataIso, createdAt: new Date().toISOString(), valor: valorAssinado }, linha?.permuta_lancamento_id);
+  }, [tipo, clientId, dataIso, numero, linhasQuitacao, direcao, valorAssinado, linha?.permuta_lancamento_id]);
   const ddmm = (d: string) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
   const frasesSaldo = (v: number) => v > 0 ? `${primeiro} te deve ${dinheiroPermuta(v)}` : v < 0 ? `você vai dever ${dinheiroPermuta(-v)} à ${primeiro}` : 'saldo zerado';
   const categorias = categoriasAcertoPermuta(categories, direcao, scope);
@@ -71,7 +71,7 @@ export function PermutaFormSheet({ cliente, saldo = 0, tipo, linha, valorInicial
         {!simulacao && Number.isFinite(numero) && <p className="text-sm font-medium">Saldo após este lançamento: {dinheiroPermuta(saldoApos)}</p>}
         {simulacao && (simulacao.mudancas.some(m => m.aplicado > 0) ? <div className="space-y-2" aria-label="Isso quita">
           <p className="text-sm font-semibold">Isso quita</p>
-          {simulacao.mudancas.filter(m => m.aplicado > 0).map(m => { const fecha = m.depois.estado === 'quitada'; const rotulo = m.linha.tipo === 'saldo_inicial' ? rotuloSaldoAnterior(m.linha.data) : `${ddmm(m.linha.data)} · ${m.linha.descricao || 'Atendimento'}`; return <div key={m.linha.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm ${fecha ? 'border-success/20 bg-success/10' : 'border-warning/20 bg-warning/10'}`}><span className="flex min-w-0 items-center gap-1.5">{fecha && <Check className="h-4 w-4 shrink-0 text-success" />}<span className="truncate">{rotulo}</span></span><span className="ml-auto text-right font-medium">{textoMudancaQuitacao(m)}</span></div>; })}
+          {simulacao.mudancas.filter(m => m.aplicado > 0).map(m => { const fecha = m.depois.estado === 'quitada'; const rotulo = m.linha.tipo === 'saldo_inicial' ? rotuloSaldoAnterior(m.linha.data) : m.linha.tipo === 'saida_antiga' ? `Saída antiga · ${ddmm(m.linha.data)}` : `${ddmm(m.linha.data)} · ${m.linha.descricao || 'Atendimento'}`; return <div key={m.linha.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm ${fecha ? 'border-success/20 bg-success/10' : 'border-warning/20 bg-warning/10'}`}><span className="flex min-w-0 items-center gap-1.5">{fecha && <Check className="h-4 w-4 shrink-0 text-success" />}<span className="truncate">{rotulo}</span></span><span className="ml-auto text-right font-medium">{textoMudancaQuitacao(m)}</span></div>; })}
           {simulacao.mudancas.filter(m => m.linha.tipo === 'saldo_inicial' && m.depois.valorEmAberto > 0).map(m => <p key={`aviso-${m.linha.id}`} className="text-sm text-muted-foreground">{avisoFilaSaldoAnterior(m.linha.data)}</p>)}
           <p className="text-sm text-muted-foreground">Depois disso: {frasesSaldo(simulacao.saldo)}</p>
         </div> : <p className="text-sm text-muted-foreground">{simulacao.saldo < 0 ? `Nada em aberto para quitar — você vai ficar devendo ${dinheiroPermuta(-simulacao.saldo)} à ${primeiro}.` : `Depois disso: ${frasesSaldo(simulacao.saldo)}.`}</p>)}

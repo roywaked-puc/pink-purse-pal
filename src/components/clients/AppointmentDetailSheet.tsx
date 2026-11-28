@@ -17,6 +17,7 @@ import { avisoFilaSaldoAnterior } from '@/lib/permutaExtrato';
 import type { Appointment, Transaction } from '@/types';
 const formatCurrency = (value: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 const paymentStatusLabels: Record<string, string> = { pago: 'Pago', nao_pago: 'Não pago', sinal: 'Sinal' };
+const quitadoPorLabels: Record<string, string> = { fui_atendida: 'Fui atendida', acerto_recebido: 'Acerto em dinheiro', ajuste: 'Ajuste', saida_antiga: 'Saída antiga', entrada_antiga: 'Entrada antiga', atendimento: 'Atendimento', diferenca_saldo_anterior: 'Diferença do saldo anterior' };
 export function AppointmentDetailSheet({
   appointment,
   onOpenChange,
@@ -230,7 +231,7 @@ function AppointmentDetailContent({
                 <p className="text-xs text-muted-foreground">Quitado por</p>
                 {permuta.quitadoPor.map((q) => (
                   <p key={q.id} className="text-sm">
-                    {q.tipo === 'fui_atendida' ? 'Fui atendida' : q.tipo === 'acerto_recebido' ? 'Acerto em dinheiro' : q.tipo === 'ajuste' ? 'Ajuste' : 'Lançamento'} · {format(new Date(q.data), 'dd/MM')} · {formatCurrency(q.valor)}
+                    {quitadoPorLabels[q.tipo] ?? 'Lançamento'} · {format(new Date(q.data), 'dd/MM')} · {formatCurrency(q.valor)}
                   </p>
                 ))}
               </div>

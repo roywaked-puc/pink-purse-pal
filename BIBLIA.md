@@ -370,6 +370,7 @@ _Exclusão dos totais em dinheiro_
   diferente do card no mês da ativação; podem divergir. Desligar a automação não desfaz
   globalmente divisões antigas, e ativação pelas boas-vindas não envia explicitamente o início.
 - **Quitação da permuta:** estado de quitação da permuta é derivado (casamento crédito/débito pelos lançamentos mais antigos, por data), não é gravado; selos de agenda e de pagamento separados na ficha. Cálculo em `src/lib/permutaQuitacao.ts`.
+- **Quebra visual do saldo anterior:** somente na ficha, o saldo inicial com `conta_legada_id` é exibido quebrado nos itens da conta antiga; entradas do mesmo atendimento são somadas, saídas entram cruas no FIFO e uma diferença explícita reconcilia o total quando necessário. O saldo inicial continua sendo a referência, permanece no extrato e não pode ser alterado; sem conta antiga, fica como item único.
 - **Dependências:** transactions, appointments, accounts, categories, account_fee_types,
   user_settings e funções/triggers de caixa; relatórios tratam seus próprios filtros.
 
@@ -410,7 +411,7 @@ _Exclusão dos totais em dinheiro_
   Há ação explícita de excluir foto, não arquivamento universal. Acesso na aba Fotos e Mais ações
   da Home; disponibilidade idêntica em todas as visões da Agenda não foi confirmada.
 - **Quitação da permuta:** estado de quitação da permuta é derivado (casamento crédito/débito pelos lançamentos mais antigos, por data), não é gravado; selos de agenda e de pagamento separados na ficha. Cálculo em `src/lib/permutaQuitacao.ts`.
-- **Histórico da ficha:** status da agenda à esquerda (A confirmar, Confirmada, Atendida, Cancelada), financeiro à direita; permutas pós-corte mostram Agendada, Em aberto, Parcial, Quitada ou Paga em dinheiro, com filtros Todos/Em aberto/Quitados e detalhe “Quitado por”.
+- **Histórico da ficha:** status da agenda à esquerda (A confirmar, Confirmada, Atendida, Cancelada), financeiro à direita; permutas pós-corte e atendimentos antigos com item na quebra do saldo inicial mostram Agendada, Em aberto, Parcial, Quitada ou Paga em dinheiro, com filtros Todos/Em aberto/Quitados e detalhe “Quitado por”. O valor antigo é a soma das entradas legadas, não o valor salvo no agendamento; a linha de saldo anterior abre o filtro Em aberto e rola até este histórico.
 - **Dependências:** clients, appointments, transactions, services, client_photos, storage privado,
   anamnese, permuta_extrato/permuta_lancamentos, helpers de dias/WhatsApp e preferências locais;
   envio/cobrança não usa API do WhatsApp.
@@ -685,6 +686,11 @@ _Exclusão dos totais em dinheiro_
   estavam pendentes; o commit “Concluiu integração Stripe” é do mesmo dia).
 
 ### 4.15 Registro das atualizações
+
+**28/11/2026 — quebra visual do saldo anterior.**
+
+- **Adicionado:** na ficha, saldo inicial com conta legada é substituído somente no cálculo visual por atendimentos antigos agrupados por `appointment_id`, entradas/saídas avulsas e item de diferença quando necessário; histórico, detalhe, “Isso quita” e progresso do saldo usam a mesma alocação FIFO. Sem `conta_legada_id`, o comportamento anterior permanece.
+- **Preservado:** saldo inicial original, dados e saldo total; lista geral de Permutas, relatórios e métricas da ficha não foram alterados.
 
 **28/11/2026 — quitação da permuta.**
 

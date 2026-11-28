@@ -66,3 +66,4 @@
 # Texto da quitação e investigação do saldo anterior
 - [x] Parte A: textos de linhas parciais/quitadas, saldo anterior e aviso da fila ajustados; 168 testes, typecheck e lint aprovados.
 - [x] Parte B: formação dos saldos iniciais investigada somente com SELECTs; Paty fecha em R$ 2.115, seis saldos fecham via FIFO e Tatiane tem diferença negativa de R$ 145; nenhum dado alterado.
+- [x] Quebrar o saldo anterior nos itens antigos somente na ficha, sem migração/alteração de dados; 174 testes, lint, typecheck e build aprovados; lista geral, relatórios e métricas preservados. Validação visual autenticada indisponível nesta sessão.

@@ -1,6 +1,6 @@
 import { situacaoPagamento } from '@/lib/permuta';
 import { useUserSettings } from '@/hooks/useUserSettings';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { format, addDays, isAfter, differenceInCalendarDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -27,8 +27,8 @@ import { MainLayout } from '@/components/layout/MainLayout';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { EmptyState } from '@/components/ds/EmptyState';
 import { StatusBadge, SeloAgendaFicha } from '@/components/ds/StatusBadge';
-import { useExtratoPermuta } from '@/hooks/usePermuta';
-import { calcularQuitacao, linhaDoExtrato, situacaoPermutaAtendimento } from '@/lib/permutaQuitacao';
+import { useQuitacaoPermuta } from '@/hooks/useQuitacaoPermuta';
+import { situacaoPermutaAtendimento } from '@/lib/permutaQuitacao';
 import { dinheiroPermuta } from '@/lib/permutaExtrato';
 import { PermutaFormSheet } from '@/components/clients/PermutaFormSheet';
 import { AppointmentChips } from '@/components/ds/AppointmentChips';
@@ -74,8 +74,8 @@ export default function ClienteFicha() {
 
   const { data: fichaSettings } = useUserSettings();
   const permutaCorteEm = fichaSettings?.permuta_corte_em;
-  const { data: extratoPermuta = [] } = useExtratoPermuta(permutaCorteEm ? id : undefined);
-  const quitacao = useMemo(() => calcularQuitacao(extratoPermuta.map(linhaDoExtrato)), [extratoPermuta]);
+  const { extrato: extratoPermuta, quitacao } = useQuitacaoPermuta(permutaCorteEm ? id : undefined, true);
+  const historicoRef = useRef<HTMLElement>(null);
   const saldoInicialEmAberto = extratoPermuta.find((l) => l.tipo === 'saldo_inicial' && (quitacao.resultados.get(l.permuta_lancamento_id ?? '')?.valorEmAberto ?? 0) > 0);
   const saldoInicialAberto = extratoPermuta.filter((l) => l.tipo === 'saldo_inicial' && l.valor > 0)
     .reduce((s, l) => s + (quitacao.resultados.get(l.permuta_lancamento_id ?? '')?.valorEmAberto ?? 0), 0);
@@ -158,7 +158,10 @@ export default function ClienteFicha() {
         </TabsList>
 
         <TabsContent value="dados" className="space-y-6">
-          <CardPermuta cliente={client} onAppointment={setSelectedAppointment} />
+          <CardPermuta cliente={client} onAppointment={setSelectedAppointment} quebrarSaldoAnterior onSaldoAnteriorClick={() => {
+            setFiltroPermuta('em_aberto');
+            requestAnimationFrame(() => historicoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+          }} />
           {/* Info */}
           <section className="p-4 rounded-xl bg-card border border-border shadow-soft space-y-2">
             {client.phone && (
@@ -240,7 +243,7 @@ export default function ClienteFicha() {
           </section>
 
           {/* Histórico */}
-          <section>
+          <section ref={historicoRef} className="scroll-mt-20">
             {temAgendaFutura && (
               <Button variant="outline" className="mb-3" onClick={() => setEnviarAgendaAberto(true)}>
                 <MessageCircle className="w-4 h-4 mr-2" />Enviar agenda
@@ -393,7 +396,7 @@ export default function ClienteFicha() {
         onRegistrarFuiAtendida={(valor) => setFuiAtendidaValor(valor)}
       />
       {fuiAtendidaValor != null && (
-        <PermutaFormSheet cliente={client} saldo={quitacao.saldo} tipo="fui_atendida" valorInicial={fuiAtendidaValor}
+        <PermutaFormSheet cliente={client} saldo={quitacao.saldo} tipo="fui_atendida" valorInicial={fuiAtendidaValor} quebrarSaldoAnterior
           onClose={() => setFuiAtendidaValor(null)} onSalvo={() => setSelectedAppointment(null)} />
       )}
     </MainLayout>

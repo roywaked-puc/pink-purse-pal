@@ -81,15 +81,87 @@ export function linhaDoExtrato(l: LinhaPermuta): LinhaQuitacao {
   return { id: l.permuta_lancamento_id ?? l.appointment_id ?? `${l.tipo}-${l.date}`, origem: l.appointment_id ? 'atendimento' : 'lancamento', tipo: l.tipo, data: l.date, valor: l.valor, descricao: l.descricao };
 }
 
+export interface TransacaoAntigaPermuta { id: string; data: string; descricao?: string | null; appointmentId?: string | null; valor: number }
+export interface SaldoInicialParaQuebra { id: string; contaLegadaId?: string | null }
+export interface AtendimentoAntigoReferencia { data: string; descricao: string }
+export interface QuebraSaldoAnterior { saldoInicialId: string; contaLegadaId: string; quantidadeAtendimentos: number; diferenca: number; itens: LinhaQuitacao[] }
+
+/** Substitui o saldo inicial somente no cálculo visual; o lançamento original continua intacto no extrato. */
+export function montarQuitacaoComSaldoAnterior(
+  extrato: LinhaPermuta[],
+  saldosIniciais: SaldoInicialParaQuebra[],
+  transacoesPorConta: Record<string, TransacaoAntigaPermuta[]>,
+  atendimentos: Record<string, AtendimentoAntigoReferencia> = {},
+) {
+  const saldos = new Map(saldosIniciais.map(s => [s.id, s]));
+  const quebras: QuebraSaldoAnterior[] = [];
+  const linhas: LinhaQuitacao[] = [];
+  for (const linha of extrato) {
+    const saldoId = linha.permuta_lancamento_id ?? '';
+    const saldo = saldos.get(saldoId);
+    if (linha.tipo !== 'saldo_inicial' || !saldo?.contaLegadaId) {
+      linhas.push(linhaDoExtrato(linha));
+      continue;
+    }
+    const transacoes = transacoesPorConta[saldo.contaLegadaId] ?? [];
+    const grupos = new Map<string, TransacaoAntigaPermuta[]>();
+    const avulsas: TransacaoAntigaPermuta[] = [];
+    for (const t of transacoes) {
+      if (t.valor > 0 && t.appointmentId) grupos.set(t.appointmentId, [...(grupos.get(t.appointmentId) ?? []), t]);
+      else avulsas.push(t);
+    }
+    const itens: LinhaQuitacao[] = [];
+    for (const [appointmentId, entradas] of grupos) {
+      const referencia = atendimentos[appointmentId];
+      itens.push({
+        id: appointmentId,
+        origem: 'atendimento',
+        tipo: 'atendimento',
+        data: referencia?.data ?? entradas.map(t => t.data).sort()[0],
+        valor: entradas.reduce((s, t) => s + centavos(t.valor), 0) / 100,
+        descricao: referencia?.descricao ?? 'Atendimento',
+      });
+    }
+    for (const t of avulsas) {
+      const entrada = t.valor > 0;
+      const nome = entrada ? 'Entrada antiga' : 'Saída antiga';
+      itens.push({ id: `${entrada ? 'entrada' : 'saida'}-antiga-${t.id}`, origem: 'lancamento', tipo: entrada ? 'entrada_antiga' : 'saida_antiga', data: t.data, valor: t.valor, descricao: t.descricao ? `${nome} · ${t.descricao}` : nome });
+    }
+    const liquido = transacoes.reduce((s, t) => s + centavos(t.valor), 0);
+    const diferenca = (centavos(linha.valor) - liquido) / 100;
+    if (diferenca !== 0) itens.push({ id: `diferenca-saldo-anterior-${saldoId}`, origem: 'lancamento', tipo: 'diferenca_saldo_anterior', data: linha.date, valor: diferenca, descricao: 'Diferença do saldo anterior' });
+    quebras.push({ saldoInicialId: saldoId, contaLegadaId: saldo.contaLegadaId, quantidadeAtendimentos: grupos.size, diferenca, itens });
+    linhas.push(...itens);
+  }
+  return { linhas, quebras };
+}
+
+/** Progresso agregado da linha original de saldo inicial, sem contá-la duas vezes. */
+export function resumoSaldoAnteriorQuebrado(quebra: QuebraSaldoAnterior, valorSaldo: number, resultados: Map<string, ResultadoQuitacao>): ResultadoQuitacao {
+  let abertoCentavos = 0;
+  let quitadaEm: string | null = null;
+  for (const item of quebra.itens) {
+    const r = resultados.get(item.id);
+    if (!r) continue;
+    abertoCentavos += Math.sign(item.valor) * centavos(r.valorEmAberto);
+    if (r.quitadaEm && (!quitadaEm || tempo(r.quitadaEm) > tempo(quitadaEm))) quitadaEm = r.quitadaEm;
+  }
+  const valorTotal = Math.abs(valorSaldo);
+  const valorEmAberto = Math.min(valorTotal, Math.abs(abertoCentavos) / 100);
+  const valorQuitado = Math.max(0, valorTotal - valorEmAberto);
+  return { valorTotal, valorQuitado, valorEmAberto, estado: valorEmAberto === 0 ? 'quitada' : valorQuitado > 0 ? 'parcial' : 'em_aberto', quitadaEm: valorEmAberto === 0 ? quitadaEm : null, quitadoPor: [] };
+}
+
 export type EstadoPermutaAtendimento = EstadoQuitacao | 'agendada';
 export interface SituacaoPermutaAtendimento { estado: EstadoPermutaAtendimento; total: number; aberto: number; quitadaEm: string | null; quitadoPor: ItemQuitadoPor[] }
-/** Estado exibido de um atendimento em permuta depois do corte; null = usar a exibição de sempre. */
+/** Estado exibido de um atendimento em permuta após o corte ou presente na quebra antiga; null = usar a exibição de sempre. */
 export function situacaoPermutaAtendimento(a: Pick<Appointment, 'id' | 'isPermuta' | 'date' | 'amount' | 'paidAmount' | 'confirmationStatus'>, corte: string | null | undefined, resultados: Map<string, ResultadoQuitacao>): SituacaoPermutaAtendimento | null {
-  if (!corte || !a.isPermuta || tempo(a.date) < tempo(corte) || a.confirmationStatus === 'cancelado') return null;
-  const emPermuta = Math.max(0, a.amount - (a.paidAmount || 0));
-  if (a.confirmationStatus !== 'atendido') return { estado: 'agendada', total: emPermuta, aberto: emPermuta, quitadaEm: null, quitadoPor: [] };
+  if (!corte || !a.isPermuta || a.confirmationStatus === 'cancelado') return null;
   const r = resultados.get(a.id);
   if (r) return { estado: r.estado, total: r.valorTotal, aberto: r.valorEmAberto, quitadaEm: r.quitadaEm, quitadoPor: r.quitadoPor };
+  if (tempo(a.date) < tempo(corte)) return null;
+  const emPermuta = Math.max(0, a.amount - (a.paidAmount || 0));
+  if (a.confirmationStatus !== 'atendido') return { estado: 'agendada', total: emPermuta, aberto: emPermuta, quitadaEm: null, quitadoPor: [] };
   if (a.amount > 0 && emPermuta === 0) return { estado: 'paga_em_dinheiro', total: 0, aberto: 0, quitadaEm: null, quitadoPor: [] };
   return null;
 }

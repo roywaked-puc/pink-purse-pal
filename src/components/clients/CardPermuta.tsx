@@ -1,27 +1,28 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ArrowLeftRight, Calendar, MoreHorizontal, Pencil, Trash2, MessageCircle, Wallet, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useExtratoPermuta, useMutacoesPermuta } from '@/hooks/usePermuta';
+import { useMutacoesPermuta } from '@/hooks/usePermuta';
+import { useQuitacaoPermuta } from '@/hooks/useQuitacaoPermuta';
 import { useUserSettings } from '@/hooks/useUserSettings';
 import { useApp } from '@/contexts/AppContext';
 import { ordenarExtrato, dinheiroPermuta, podeEditarPermuta, rotuloSaldoAnterior, avisoFilaSaldoAnterior, type LinhaPermuta } from '@/lib/permutaExtrato';
-import { calcularQuitacao, linhaDoExtrato } from '@/lib/permutaQuitacao';
+import { resumoSaldoAnteriorQuebrado } from '@/lib/permutaQuitacao';
 import { PermutaFormSheet } from './PermutaFormSheet';
 import { PermutaWhatsappSheet } from './PermutaWhatsappSheet';
 import { ConfirmarPermutaDialog } from './ConfirmarPermutaDialog';
 import type { Client, Appointment } from '@/types';
 
-export function CardPermuta({ cliente, onAppointment, sempre = false }: { cliente: Client; onAppointment?: (a: Appointment) => void; sempre?: boolean }) {
+export function CardPermuta({ cliente, onAppointment, sempre = false, quebrarSaldoAnterior = false, onSaldoAnteriorClick }: { cliente: Client; onAppointment?: (a: Appointment) => void; sempre?: boolean; quebrarSaldoAnterior?: boolean; onSaldoAnteriorClick?: () => void }) {
   const { data: settings } = useUserSettings();
   const { appointments } = useApp();
-  const { data: linhas = [], isLoading, error, refetch } = useExtratoPermuta(cliente.id);
+  const { extrato: linhas, quitacao: calculo, quebras, isLoading, error, refetch } = useQuitacaoPermuta(cliente.id, quebrarSaldoAnterior);
   const { excluir } = useMutacoesPermuta();
   const [form, setForm] = useState<{ tipo: 'fui_atendida' | 'ajuste' | 'acerto'; linha?: LinhaPermuta } | null>(null);
   const [whatsapp, setWhatsapp] = useState(false);
   const [remover, setRemover] = useState<LinhaPermuta | null>(null);
-  const quitacao = useMemo(() => calcularQuitacao(linhas.map(linhaDoExtrato)).resultados, [linhas]);
+  const quitacao = calculo.resultados;
   if (!settings?.permuta_corte_em || (!sempre && !cliente.pagaPermuta && !linhas.length && !error && !isLoading)) return null;
   let saldo = 0;
   const correntes = ordenarExtrato(linhas).map(l => { saldo = Math.round((saldo + l.valor) * 100) / 100; return { ...l, saldo }; }).reverse();
@@ -37,13 +38,23 @@ export function CardPermuta({ cliente, onAppointment, sempre = false }: { client
         const editavel = podeEditarPermuta(l.tipo) && Boolean(l.permuta_lancamento_id);
         const Icone = l.tipo === 'atendimento' ? Calendar : l.tipo.startsWith('acerto') ? Wallet : l.tipo === 'fui_atendida' ? ArrowLeftRight : Plus;
         return <div key={l.permuta_lancamento_id ?? l.appointment_id} className="py-3 space-y-1">
-          <div className="flex items-start gap-2"><Icone className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" /><div className="min-w-0 flex-1">{a && onAppointment ? <Button variant="link" className="h-auto min-h-11 whitespace-normal p-0 text-left text-foreground" onClick={() => onAppointment(a)}>{l.descricao || 'Atendimento'}</Button> : <p className="break-words text-sm font-medium">{l.tipo === 'saldo_inicial' ? rotuloSaldoAnterior(l.date) : l.descricao || (l.tipo.startsWith('acerto') ? 'Acerto de permuta' : 'Lançamento')}</p>}<p className="text-xs text-muted-foreground">{new Date(l.date).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })} · {l.tipo === 'fui_atendida' ? 'Fui atendida' : l.tipo === 'ajuste' ? 'Ajuste' : l.tipo.startsWith('acerto') ? 'Acerto de permuta · somente leitura' : l.tipo === 'saldo_inicial' ? 'Saldo anterior · somente leitura' : 'Atendimento'}</p></div><span className={`shrink-0 text-sm font-semibold ${l.valor > 0 ? 'text-success' : 'text-warning'}`}>{l.valor > 0 ? '+' : '−'} {dinheiroPermuta(Math.abs(l.valor))}</span></div>
-          {l.tipo === 'saldo_inicial' && l.permuta_lancamento_id && (() => { const q = quitacao.get(l.permuta_lancamento_id); if (!q) return null; return <div className="space-y-1 pl-6"><div className="h-1 overflow-hidden rounded-full bg-muted"><div className="h-full bg-success" style={{ width: `${q.valorTotal ? (q.valorQuitado / q.valorTotal) * 100 : 0}%` }} /></div><p className="text-xs text-muted-foreground">{q.estado === 'quitada' && q.quitadaEm ? `Quitado em ${new Date(q.quitadaEm).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })}` : `${dinheiroPermuta(q.valorQuitado)} quitado · ${dinheiroPermuta(q.valorEmAberto)} em aberto`}</p>{q.valorEmAberto > 0 && <p className="text-xs text-muted-foreground">{avisoFilaSaldoAnterior(l.date)}</p>}</div>; })()}
+          <div className="flex items-start gap-2"><Icone className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" /><div className="min-w-0 flex-1">{a && onAppointment ? <Button variant="link" className="h-auto min-h-11 whitespace-normal p-0 text-left text-foreground" onClick={() => onAppointment(a)}>{l.descricao || 'Atendimento'}</Button> : l.tipo === 'saldo_inicial' && onSaldoAnteriorClick ? <Button variant="link" className="h-auto min-h-11 whitespace-normal p-0 text-left text-foreground" onClick={onSaldoAnteriorClick}>{rotuloSaldoAnterior(l.date)}</Button> : <p className="break-words text-sm font-medium">{l.tipo === 'saldo_inicial' ? rotuloSaldoAnterior(l.date) : l.descricao || (l.tipo.startsWith('acerto') ? 'Acerto de permuta' : 'Lançamento')}</p>}<p className="text-xs text-muted-foreground">{new Date(l.date).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })} · {l.tipo === 'fui_atendida' ? 'Fui atendida' : l.tipo === 'ajuste' ? 'Ajuste' : l.tipo.startsWith('acerto') ? 'Acerto de permuta · somente leitura' : l.tipo === 'saldo_inicial' ? 'Saldo anterior · somente leitura' : 'Atendimento'}</p></div><span className={`shrink-0 text-sm font-semibold ${l.valor > 0 ? 'text-success' : 'text-warning'}`}>{l.valor > 0 ? '+' : '−'} {dinheiroPermuta(Math.abs(l.valor))}</span></div>
+          {l.tipo === 'saldo_inicial' && l.permuta_lancamento_id && (() => {
+            const quebra = quebras.find(q => q.saldoInicialId === l.permuta_lancamento_id);
+            const q = quebra ? resumoSaldoAnteriorQuebrado(quebra, l.valor, quitacao) : quitacao.get(l.permuta_lancamento_id);
+            if (!q) return null;
+            return <div className="space-y-1 pl-6">
+              {quebra && <p className="text-xs text-muted-foreground">{quebra.quantidadeAtendimentos} {quebra.quantidadeAtendimentos === 1 ? 'atendimento antigo' : 'atendimentos antigos'}{quebra.diferenca !== 0 ? ` · inclui diferença de ${dinheiroPermuta(quebra.diferenca)}` : ''}</p>}
+              <div className="h-1 overflow-hidden rounded-full bg-muted"><div className="h-full bg-success" style={{ width: `${q.valorTotal ? (q.valorQuitado / q.valorTotal) * 100 : 0}%` }} /></div>
+              <p className="text-xs text-muted-foreground">{q.estado === 'quitada' && q.quitadaEm ? `Quitado em ${new Date(q.quitadaEm).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })}` : `${dinheiroPermuta(q.valorQuitado)} quitado · ${dinheiroPermuta(q.valorEmAberto)} em aberto`}</p>
+              {!quebra && q.valorEmAberto > 0 && <p className="text-xs text-muted-foreground">{avisoFilaSaldoAnterior(l.date)}</p>}
+            </div>;
+          })()}
           <div className="flex items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Saldo corrente: {dinheiroPermuta(l.saldo)}</p>{editavel && <div className="flex"><Button aria-label="Editar lançamento de permuta" title="Editar" variant="ghost" size="icon" className="h-11 w-11" onClick={() => setForm({ tipo: l.tipo as 'fui_atendida' | 'ajuste', linha: l })}><Pencil className="h-4 w-4" /></Button><Button aria-label="Excluir lançamento de permuta" title="Excluir" variant="ghost" size="icon" className="h-11 w-11" onClick={() => setRemover(l)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div>}</div>
         </div>;
       })}</div>
     </>}
-    {form && <PermutaFormSheet cliente={cliente} saldo={saldo} tipo={form.tipo} linha={form.linha} onClose={() => setForm(null)} />}
+    {form && <PermutaFormSheet cliente={cliente} saldo={saldo} tipo={form.tipo} linha={form.linha} quebrarSaldoAnterior={quebrarSaldoAnterior} onClose={() => setForm(null)} />}
     {whatsapp && <PermutaWhatsappSheet cliente={cliente} linhas={linhas} onClose={() => setWhatsapp(false)} />}
     <ConfirmarPermutaDialog open={Boolean(remover)} pending={excluir.isPending} label="Excluir" onOpenChange={o => !o && setRemover(null)} title="Excluir lançamento de permuta?" description="O saldo será recalculado. Esta ação não pode ser desfeita." onConfirm={async () => { if (!remover?.permuta_lancamento_id || excluir.isPending) return; try { await excluir.mutateAsync(remover.permuta_lancamento_id); setRemover(null); toast.success('Lançamento excluído'); } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível excluir.'); } }} />
   </section>;
