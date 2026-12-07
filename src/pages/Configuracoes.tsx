@@ -37,7 +37,7 @@ const Configuracoes = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const abrirParam = searchParams.get('abrir') ?? undefined;
-  const secaoInicial = abrirParam === 'export' ? 'backup' : abrirParam;
+  const secaoInicial = abrirParam === 'export' ? 'backup' : abrirParam === 'tabela-precos' ? 'services' : abrirParam;
 
   const handleLogout = async () => {
     await signOut();

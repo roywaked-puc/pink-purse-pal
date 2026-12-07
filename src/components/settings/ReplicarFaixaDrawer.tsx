@@ -29,6 +29,8 @@ interface Props {
   mudanca: MudancaFaixa;
   /** Outros serviços principais com manutenção, congelados no momento em que o Drawer abriu. */
   outros: ServicoComFaixas[];
+  /** Fecha o Drawer e abre a Tabela de preços destacando a faixa criada. */
+  onVerTabela?: (d: { de: number; ate: number; n: number }) => void;
 }
 
 const formatBRL = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -63,7 +65,7 @@ function CardServico({ nome, chip, marcavel, marcado, onMarcar, children }: {
   );
 }
 
-export function ReplicarFaixaDrawer({ open, onOpenChange, origem, mudanca, outros }: Props) {
+export function ReplicarFaixaDrawer({ open, onOpenChange, origem, mudanca, outros, onVerTabela }: Props) {
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent className="max-h-[92dvh]">
@@ -71,7 +73,7 @@ export function ReplicarFaixaDrawer({ open, onOpenChange, origem, mudanca, outro
           <Button size="icon" variant="ghost" className="absolute right-2 top-1 z-10 h-11 w-11" aria-label="Fechar" onClick={() => onOpenChange(false)}>
             <X className="h-4 w-4" />
           </Button>
-          {mudanca.tipo === 'incluir' && <Incluir origem={origem} mudanca={mudanca} outros={outros} fechar={() => onOpenChange(false)} />}
+          {mudanca.tipo === 'incluir' && <Incluir origem={origem} mudanca={mudanca} outros={outros} fechar={() => onOpenChange(false)} onVerTabela={onVerTabela} />}
           {mudanca.tipo === 'alterar' && <Alterar origem={origem} mudanca={mudanca} outros={outros} fechar={() => onOpenChange(false)} />}
           {mudanca.tipo === 'excluir' && <Excluir origem={origem} mudanca={mudanca} outros={outros} fechar={() => onOpenChange(false)} />}
         </div>
@@ -111,7 +113,7 @@ function Rodape({ children }: { children: ReactNode }) {
 // (a) Incluir faixa
 // ---------------------------------------------------------------------------
 
-function Incluir({ origem, mudanca, outros, fechar }: CorpoProps<'incluir'>) {
+function Incluir({ origem, mudanca, outros, fechar, onVerTabela }: CorpoProps<'incluir'> & Pick<Props, 'onVerTabela'>) {
   const { toast } = useToast();
   const incluir = useIncluirFaixaEmLote();
   const desfazer = useDesfazerInclusaoFaixa();
@@ -172,6 +174,12 @@ function Incluir({ origem, mudanca, outros, fechar }: CorpoProps<'incluir'>) {
               </p>
             </div>
           ))}
+          {onVerTabela && (
+            <Button variant="outline" className="h-11 w-full" disabled={desfazer.isPending}
+              onClick={() => onVerTabela({ de: mudanca.nova.de, ate: mudanca.nova.ate, n: feito.linhas.length + 1 })}>
+              Ver na tabela de preços
+            </Button>
+          )}
         </Corpo>
         <Rodape>
           <Button variant="outline" className="h-11 flex-1" onClick={desfazerTudo} disabled={desfazer.isPending}>Desfazer</Button>

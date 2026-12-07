@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react';
-import { Pencil, Trash2, Plus, ChevronDown, AlertTriangle } from 'lucide-react';
+import { Pencil, Trash2, Plus, ChevronDown, AlertTriangle, Table2 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { useApp } from '@/contexts/AppContext';
 import { Button } from '@/components/ui/button';
 import { DeleteConfirmDialog } from '@/components/shared/DeleteConfirmDialog';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
-import { getFaixasDoServico } from '@/lib/serviceFaixas';
+import type { getFaixasDoServico } from '@/lib/serviceFaixas';
+import { separarPrincipais } from '@/lib/tabelaPrecos';
+import { TabelaPrecosDrawer, type DestaqueFaixa } from './TabelaPrecosDrawer';
 import { ServiceFormSheet, formatBRL } from './ServiceFormSheet';
 import { ReplicarFaixaDrawer, type ServicoComFaixas } from './ReplicarFaixaDrawer';
 import { useToast } from '@/hooks/use-toast';
@@ -13,8 +16,6 @@ import type { MudancaFaixa, ResultadoDeteccao } from '@/lib/replicarFaixa';
 import type { Service } from '@/types';
 
 type Filtro = 'todos' | 'com' | 'sem';
-
-const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export function ServiceList() {
   const { services, deleteService } = useApp();
@@ -27,14 +28,16 @@ export function ServiceList() {
   const [replicar, setReplicar] = useState<{ chave: number; origem: Service; mudanca: MudancaFaixa; outros: ServicoComFaixas[] } | null>(null);
   const [replicarOpen, setReplicarOpen] = useState(false);
 
-  const { principais, revisar } = useMemo(() => {
-    const principais = services
-      .filter(s => !s.servicoPaiId)
-      .map(s => ({ service: s, faixas: getFaixasDoServico(s.id, services) }));
-    const revisar = principais.filter(p => normalize(p.service.description).includes('manutencao'));
-    const revIds = new Set(revisar.map(r => r.service.id));
-    return { principais: principais.filter(p => !revIds.has(p.service.id)), revisar };
-  }, [services]);
+  const { principais, revisar } = useMemo(() => separarPrincipais(services), [services]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabelaOpen = searchParams.get('abrir') === 'tabela-precos';
+  const [destaque, setDestaque] = useState<DestaqueFaixa | null>(null);
+  const setTabelaOpen = (o: boolean) => {
+    const p = new URLSearchParams(searchParams);
+    if (o) p.set('abrir', 'tabela-precos'); else { p.delete('abrir'); setDestaque(null); }
+    setSearchParams(p, { replace: true });
+  };
+  const verNaTabela = (d: DestaqueFaixa) => { setReplicarOpen(false); setDestaque(d); setTabelaOpen(true); };
 
   const lista = principais.filter(({ service, faixas }) => {
     const com = !!service.possuiManutencao || faixas.length > 0;
@@ -109,6 +112,9 @@ export function ServiceList() {
 
   return (
     <div className="space-y-4">
+      <Button variant="outline" className="h-11 w-full gap-2" onClick={() => { setDestaque(null); setTabelaOpen(true); }}>
+        <Table2 className="h-4 w-4" />Tabela de preços
+      </Button>
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex gap-2 flex-wrap">
           {chips.map(c => (
@@ -148,8 +154,11 @@ export function ServiceList() {
 
       {replicar && (
         <ReplicarFaixaDrawer key={replicar.chave} open={replicarOpen} onOpenChange={setReplicarOpen}
-          origem={replicar.origem} mudanca={replicar.mudanca} outros={replicar.outros} />
+          origem={replicar.origem} mudanca={replicar.mudanca} outros={replicar.outros} onVerTabela={verNaTabela} />
       )}
+
+      <TabelaPrecosDrawer open={tabelaOpen} onOpenChange={setTabelaOpen} services={services} destaque={destaque}
+        onEditarServico={s => { setTabelaOpen(false); openEdit(s); }} />
 
       <DeleteConfirmDialog
         open={!!deleteId}
