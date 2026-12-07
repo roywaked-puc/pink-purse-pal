@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
 import { AjustarColunaDrawer } from './AjustarColunaDrawer';
+import { ReajustarPrecosDrawer } from './ReajustarPrecosDrawer';
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,6 +30,7 @@ export function TabelaPrecosDrawer({ open, onOpenChange, services, destaque, onE
   const [edicao, setEdicao] = useState<Edicao | null>(null);
   const [avisoFechado, setAvisoFechado] = useState(false);
   const [ajuste, setAjuste] = useState<number | null>(null);
+  const [reajustar, setReajustar] = useState(false);
 
   const { comManut, semManut, revisarN, tabela } = useMemo(() => {
     const { principais, revisar } = separarPrincipais(services);
@@ -149,7 +151,11 @@ export function TabelaPrecosDrawer({ open, onOpenChange, services, destaque, onE
               </section>
             )}
           </div>
+          <DrawerFooter className="border-t border-border">
+            <Button className="h-11 w-full" onClick={() => setReajustar(true)}>Reajustar preços</Button>
+          </DrawerFooter>
         </div>
+        {reajustar && <ReajustarPrecosDrawer services={services} onClose={() => setReajustar(false)} />}
         {ajuste !== null && (() => {
           const { itens, fora } = itensDoAjuste(tabela, services, ajuste);
           return <AjustarColunaDrawer key={ajuste} titulo={ajuste < 0 ? 'Coloc.' : tabela.colunas[ajuste].titulo} itens={itens} fora={fora} onClose={() => setAjuste(null)} />;

@@ -88,3 +88,35 @@ export function itensDoAjuste(tabela: ReturnType<typeof montarTabelaPrecos>, ser
   }
   return { itens, fora };
 }
+
+/** Reajuste em %: arredonda ao múltiplo mais próximo do passo (R$ 1 ou R$ 5). */
+export function reajustarPreco(valor: number, pct: number, passo: 1 | 5) {
+  return Math.round((valor * (1 + pct / 100)) / passo) * passo;
+}
+
+export interface GruposReajuste { colocacoes: boolean; faixas: boolean; avulsos: boolean }
+
+/** Novos valores por id (só os que mudam). O grupo "Revisar" nunca entra. */
+export function calcularReajuste(services: Service[], pct: number | null, passo: 1 | 5, grupos: GruposReajuste) {
+  const { principais } = separarPrincipais(services);
+  const novos = new Map<string, { service: Service; antigo: number; novo: number }>();
+  if (pct === null || !(pct >= 0.1 && pct <= 100)) return novos;
+  const add = (s: Service) => {
+    const novo = reajustarPreco(s.amount, pct, passo);
+    if (novo !== s.amount) novos.set(s.id, { service: s, antigo: s.amount, novo });
+  };
+  for (const p of principais) {
+    if (temManutencao(p)) {
+      if (grupos.colocacoes) add(p.service);
+      if (grupos.faixas) for (const f of p.faixas) { const s = services.find(x => x.id === f.id); if (s) add(s); }
+    } else if (grupos.avulsos) add(p.service);
+  }
+  return novos;
+}
+
+/** Quantos preços existem em cada grupo (para os rótulos). */
+export function contarGruposReajuste(services: Service[]) {
+  const { principais } = separarPrincipais(services);
+  const com = principais.filter(temManutencao);
+  return { colocacoes: com.length, faixas: com.reduce((n, p) => n + p.faixas.length, 0), avulsos: principais.length - com.length };
+}

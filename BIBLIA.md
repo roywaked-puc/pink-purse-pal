@@ -533,6 +533,19 @@ _Exclusão dos totais em dinheiro_
   Ao salvar exclusão de faixa (ou desligar “Possui manutenção”) com faixa em uso, o app pede
   confirmação informando quantos atendimentos perdem o vínculo; não bloqueia. Excluir o serviço
   principal pela lista (cascata nas faixas) ainda não tem esse aviso.
+- **Tabela de preços — implementado.** Configurações → Serviços → “Tabela de preços” (ou
+  `?abrir=tabela-precos`). Grade só dos serviços com manutenção (Coloc. + colunas pela estrutura
+  de faixas mais comum; âmbar = dias fora do padrão; tracejado = não tem a faixa) e lista dos sem
+  manutenção; o grupo “Revisar” não aparece. Tocar num valor edita valor e duração daquele serviço.
+  - **Ajuste por coluna:** tocar no título “Coloc.” ou de uma faixa ajusta aquela coluna em todos
+    os serviços que a têm (+ R$, + % arredondado a R$ 5, ou valor igual; base = faixa anterior do
+    próprio serviço ou valor atual), com correção manual por serviço, salvamento em lote e “Desfazer”.
+  - **Reajuste em %:** botão “Reajustar preços” no rodapé. Percentual de 0,1 a 100 (atalhos 5/8/10),
+    arredondamento ao mais próximo de R$ 1 ou R$ 5, grupos Colocações / Faixas de manutenção /
+    Serviços sem manutenção. Prévia na mesma grade (novo em destaque, antigo riscado); aplica num
+    único upsert (tudo-ou-nada) e oferece “Desfazer” numa única chamada.
+  - Só `amount` (e duração, na edição individual) muda; agendamentos já marcados mantêm o valor
+    combinado, e só os próximos sugerem o preço novo. Sem migração.
 - **Replicar mudança de faixa nos outros serviços — implementado.** Depois de “Salvar serviço”,
   se o serviço já existia, já tinha faixas, continua com manutenção e houve **exatamente uma**
   mudança de estrutura (faixa incluída, excluída ou com “Até” alterado; valor/duração e o ajuste
