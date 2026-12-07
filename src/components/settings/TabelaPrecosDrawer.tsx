@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { X } from 'lucide-react';
+import { SlidersHorizontal, X } from 'lucide-react';
+import { AjustarColunaDrawer } from './AjustarColunaDrawer';
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,7 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useUpdateService } from '@/hooks/useServices';
 import { cn } from '@/lib/utils';
 import {
-  formatarValorCelula, indiceColuna, montarTabelaPrecos, separarPrincipais, temManutencao,
+  formatarValorCelula, indiceColuna, itensDoAjuste, montarTabelaPrecos, separarPrincipais, temManutencao,
 } from '@/lib/tabelaPrecos';
 import type { Service } from '@/types';
 
@@ -27,6 +28,7 @@ interface Edicao { service: Service; subtitulo: string; faixa: boolean; pai: Ser
 export function TabelaPrecosDrawer({ open, onOpenChange, services, destaque, onEditarServico }: Props) {
   const [edicao, setEdicao] = useState<Edicao | null>(null);
   const [avisoFechado, setAvisoFechado] = useState(false);
+  const [ajuste, setAjuste] = useState<number | null>(null);
 
   const { comManut, semManut, revisarN, tabela } = useMemo(() => {
     const { principais, revisar } = separarPrincipais(services);
@@ -76,10 +78,14 @@ export function TabelaPrecosDrawer({ open, onOpenChange, services, destaque, onE
                     <thead>
                       <tr>
                         <th className="sticky left-0 z-10 bg-card px-3 py-2 text-left text-xs font-semibold text-muted-foreground border-b border-border min-w-[8.5rem]">Serviço</th>
-                        <th className="px-2 py-2 text-center text-xs font-semibold text-muted-foreground border-b border-border">Coloc.</th>
+                        <th className="p-1 text-center text-xs font-semibold text-muted-foreground border-b border-border">
+                          <BotaoColuna titulo="Coloc." onClick={() => setAjuste(-1)} />
+                        </th>
                         {tabela.colunas.map((c, i) => (
                           <th key={i} className={cn('px-2 py-2 text-center text-xs font-semibold border-b border-border whitespace-nowrap',
-                            i === colDestaque ? 'bg-primary/10 text-primary' : 'text-muted-foreground')}>{c.titulo}</th>
+                            i === colDestaque ? 'bg-primary/10 text-primary' : 'text-muted-foreground', c.padrao ? 'p-1' : '')}>
+                            {c.padrao ? <BotaoColuna titulo={c.titulo} onClick={() => setAjuste(i)} /> : c.titulo}
+                          </th>
                         ))}
                       </tr>
                     </thead>
@@ -144,12 +150,25 @@ export function TabelaPrecosDrawer({ open, onOpenChange, services, destaque, onE
             )}
           </div>
         </div>
+        {ajuste !== null && (() => {
+          const { itens, fora } = itensDoAjuste(tabela, services, ajuste);
+          return <AjustarColunaDrawer key={ajuste} titulo={ajuste < 0 ? 'Coloc.' : tabela.colunas[ajuste].titulo} itens={itens} fora={fora} onClose={() => setAjuste(null)} />;
+        })()}
         {edicao && (
           <EditarPreco key={edicao.service.id} edicao={edicao} onClose={() => setEdicao(null)}
             onEditarServico={() => { setEdicao(null); onEditarServico(edicao.pai); }} />
         )}
       </DrawerContent>
     </Drawer>
+  );
+}
+
+function BotaoColuna({ titulo, onClick }: { titulo: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={`Ajustar ${titulo} em todos os serviços`}
+      className="inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-md px-2 whitespace-nowrap hover:bg-muted">
+      {titulo}<SlidersHorizontal className="h-3 w-3 opacity-60" />
+    </button>
   );
 }
 

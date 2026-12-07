@@ -65,3 +65,26 @@ export function formatarValorCelula(v: number) {
   const temCentavos = Math.round(v * 100) % 100 !== 0;
   return v.toLocaleString('pt-BR', { minimumFractionDigits: temCentavos ? 2 : 0, maximumFractionDigits: 2 });
 }
+
+export interface ItemAjuste { service: Service; atual: number; base: number; baseRotulo: string | null }
+
+/**
+ * Quem entra no ajuste de uma coluna: índice -1 = Colocação (todos); faixa = só quem tem os
+ * mesmos dias do título. Base = faixa anterior do próprio serviço (a partir da 2ª) ou valor atual.
+ */
+export function itensDoAjuste(tabela: ReturnType<typeof montarTabelaPrecos>, services: Service[], coluna: number) {
+  if (coluna < 0) {
+    return { itens: tabela.linhas.map(l => ({ service: l.service, atual: l.service.amount, base: l.service.amount, baseRotulo: null })), fora: [] as Service[] };
+  }
+  const padrao = tabela.colunas[coluna]?.padrao;
+  const itens: ItemAjuste[] = []; const fora: Service[] = [];
+  for (const l of tabela.linhas) {
+    const faixas = getFaixasDoServico(l.service.id, services);
+    const idx = padrao ? faixas.findIndex(f => f.de === padrao.de && f.ate === padrao.ate) : -1;
+    const s = idx >= 0 ? services.find(x => x.id === faixas[idx].id) : undefined;
+    if (!s) { fora.push(l.service); continue; }
+    const ant = idx > 0 ? faixas[idx - 1] : null;
+    itens.push({ service: s, atual: s.amount, base: ant ? ant.amount : s.amount, baseRotulo: ant ? intervalo(ant) : null });
+  }
+  return { itens, fora };
+}

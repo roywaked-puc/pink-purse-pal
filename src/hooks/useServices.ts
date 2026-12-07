@@ -356,6 +356,23 @@ export function useAlterarLimiteEmLote() {
   });
 }
 
+/** Tabela de preços: grava só `amount` de vários serviços num único upsert (tudo-ou-nada). */
+export function useAtualizarPrecosEmLote() {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  return useMutation({
+    mutationFn: async (itens: { service: Service; amount: number }[]) => {
+      if (!user) throw new Error('Not authenticated');
+      const linhas = itens.map(({ service, amount }) => ({
+        id: service.id, user_id: user.id, description: service.description, duration: service.duration, amount,
+      }));
+      const { error } = await supabase.from('services').upsert(linhas, { onConflict: 'id' });
+      if (error) throw sanitizeDbError(error);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['services'] }),
+  });
+}
+
 /**
  * (c) Exclui uma faixa de vários serviços num único delete (tudo-ou-nada). Nunca apaga
  * faixa com atendimento: confere de novo antes de excluir.

@@ -114,6 +114,13 @@ export function sugerirValor(modo: ModoValor, mudanca: Extract<MudancaFaixa, { t
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
+/** Ajuste em lote da Tabela de preços: + R$ sobre a base, + % arredondado a R$ 5, ou valor igual. */
+export function ajustarValor(modo: ModoValor, base: number, numero: number): number {
+  if (modo === 'mesmo') return round2(numero);
+  if (modo === 'mais_reais') return round2(base + numero);
+  return arredondar5(base * (1 + numero / 100));
+}
+
 // ---------------------------------------------------------------------------
 // (b) Alterar o "Até" de uma faixa
 // ---------------------------------------------------------------------------

@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { montarTabelaPrecos, indiceColuna, formatarValorCelula, separarPrincipais } from './tabelaPrecos';
+import { itensDoAjuste } from './tabelaPrecos';
+import { ajustarValor } from './replicarFaixa';
 import type { Service } from '../types';
 
 const svc = (id: string, extra: Partial<Service> = {}): Service =>
@@ -47,4 +49,25 @@ test('serviço com "manutenção" no nome vai para Revisar', () => {
 test('valor sem R$ e centavos só quando houver', () => {
   assert.equal(formatarValorCelula(90), '90');
   assert.equal(formatarValorCelula(92.5), '92,50');
+});
+
+test('ajuste da 26–30: C fica de fora; base é a 21–25 de cada um', () => {
+  const s = [...base, svc('D'), faixa('D', 15), faixa('D', 20), faixa('D', 25, 125), faixa('D', 30, 180),
+    faixa('A', 30), faixa('B', 30), faixa('C', 30)].filter(x => x.id !== 'C-30');
+  const t = montarTabelaPrecos(separarPrincipais(s).principais);
+  const { itens, fora } = itensDoAjuste(t, s, indiceColuna(t, { de: 26, ate: 30 }));
+  assert.deepEqual(itens.map(i => i.service.servicoPaiId), ['A', 'B', 'D']);
+  assert.deepEqual(fora.map(f => f.id), ['C']);
+  const d = itens.find(i => i.service.servicoPaiId === 'D')!;
+  assert.equal(d.baseRotulo, '21–25');
+  assert.equal(ajustarValor('mais_reais', d.base, 60), 185);
+  assert.equal(ajustarValor('mais_pct', d.base, 45), 180);
+  assert.equal(ajustarValor('mesmo', d.base, 170), 170);
+});
+
+test('Colocação: todos entram, base é o valor atual, +10% arredonda a 5', () => {
+  const t = montarTabelaPrecos(separarPrincipais(base).principais);
+  const { itens } = itensDoAjuste(t, base, -1);
+  assert.equal(itens.length, 3);
+  assert.equal(ajustarValor('mais_pct', 123, 10), 135);
 });
